@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sensor Error Ellipse Calculator</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        
+        .description {
+            color: #7f8c8d;
+            margin-bottom: 30px;
+            line-height: 1.6;
+            text-align: center;
+        }
+        
+        .controls {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+            margin-bottom: 30px;
+        }
+        
+        .slider-group {
+            margin-bottom: 20px;
+        }
+        
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #34495e;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            outline: none;
+            -webkit-appearance: none;
+            background: #ddd;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #3498db;
+            cursor: pointer;
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #3498db;
+            cursor: pointer;
+            border: none;
+        }
+        
+        .value-display {
+            color: #3498db;
+            font-weight: 600;
+        }
+        
+        #canvas {
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            display: block;
+            margin: 0 auto;
+            background: white;
+        }
+        
+        .metrics {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        
+        .metric-card {
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+            text-align: center;
+        }
+        
+        .metric-label {
+            font-size: 12px;
+            color: #7f8c8d;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .metric-value {
+            font-size: 20px;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        .info-box {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e8f4f8;
+            border-radius: 8px;
+            border: 1px solid #b8e0ec;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #2c3e50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Sensor Error Ellipse Calculator</h1>
+        <p class="description">
+            Visualize how angular measurement errors project onto a ground plane as an error ellipse.
+            Adjust the parameters to see how sensor height and angle errors affect position uncertainty.
+        </p>
+        
+        <div class="controls">
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Sensor Height</span>
+                    <span class="value-display" id="heightValue">1.0 km</span>
+                </div>
+                <input type="range" id="sensorHeight" min="0.1" max="100" value="1" step="0.1">
+            </div>
+            
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Elevation Angle (down from horizontal)</span>
+                    <span class="value-display" id="elevationValue">45°</span>
+                </div>
+                <input type="range" id="elevationAngle" min="5" max="85" value="45" step="1">
+            </div>
+            
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Elevation Angle Error (1σ)</span>
+                    <span class="value-display" id="elevErrorValue">1.0°</span>
+                </div>
+                <input type="range" id="elevationError" min="0.1" max="5" value="1" step="0.1">
+            </div>
+            
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Azimuth Error (1σ)</span>
+                    <span class="value-display" id="azimuthErrorValue">1.0°</span>
+                </div>
+                <input type="range" id="azimuthError" min="0.1" max="5" value="1" step="0.1">
+            </div>
+        </div>
+        
+        <canvas id="canvas" width="800" height="600"></canvas>
+        
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">Ground Range</div>
+                <div class="metric-value" id="groundRange">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Semi-Major Axis (2σ)</div>
+                <div class="metric-value" id="majorAxis">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Semi-Minor Axis (2σ)</div>
+                <div class="metric-value" id="minorAxis">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Error Area (2σ)</div>
+                <div class="metric-value" id="errorArea">-</div>
+            </div>
+        </div>
+        
+        <div class="info-box">
+            <strong>Understanding the visualization:</strong> The sensor is positioned at a fixed height (in kilometers) looking down at an angle. 
+            The blue circle shows the sensor position, the red dot shows where the sensor is pointing on the ground, 
+            and the red ellipse shows the 2σ (95.4%) confidence region for the true position due to angular measurement errors.
+            As elevation angle decreases (looking more horizontally), the error ellipse becomes larger and more elongated.
+        </div>
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Get control elements
+        const controls = {
+            sensorHeight: document.getElementById('sensorHeight'),
+            elevationAngle: document.getElementById('elevationAngle'),
+            elevationError: document.getElementById('elevationError'),
+            azimuthError: document.getElementById('azimuthError')
+        };
+        
+        // Add event listeners
+        controls.sensorHeight.addEventListener('input', (e) => {
+            document.getElementById('heightValue').textContent = parseFloat(e.target.value).toFixed(1) + ' km';
+            updateVisualization();
+        });
+        
+        controls.elevationAngle.addEventListener('input', (e) => {
+            document.getElementById('elevationValue').textContent = e.target.value + '°';
+            updateVisualization();
+        });
+        
+        controls.elevationError.addEventListener('input', (e) => {
+            document.getElementById('elevErrorValue').textContent = parseFloat(e.target.value).toFixed(1) + '°';
+            updateVisualization();
+        });
+        
+        controls.azimuthError.addEventListener('input', (e) => {
+            document.getElementById('azimuthErrorValue').textContent = parseFloat(e.target.value).toFixed(1) + '°';
+            updateVisualization();
+        });
+        
+        function deg2rad(deg) {
+            return deg * Math.PI / 180;
+        }
+        
+        function calculateErrorEllipse() {
+            // Get input values
+            const heightKm = parseFloat(controls.sensorHeight.value);
+            const height = heightKm * 1000; // Convert to meters for calculation
+            const elevationDeg = parseFloat(controls.elevationAngle.value);
+            const elevation = deg2rad(90 - elevationDeg); // Convert from down angle to up angle
+            const elevError = deg2rad(parseFloat(controls.elevationError.value));
+            const azError = deg2rad(parseFloat(controls.azimuthError.value));
+            
+            // Calculate ground range
+            const groundRange = height / Math.tan(deg2rad(elevationDeg));
+            const slantRange = height / Math.sin(deg2rad(elevationDeg));
+            
+            // Error propagation for a sensor at (0, 0, height) looking at angle
+            // Target is at (groundRange, 0, 0) for simplicity
+            
+            // Jacobian elements for error propagation
+            // For azimuth error: creates cross-track error
+            const crossTrackError = slantRange * azError;
+            
+            // For elevation error: creates along-track error
+            // d(groundRange)/d(elevation) = height * sec²(elevation) 
+            const alongTrackError = height * elevError / (Math.sin(deg2rad(elevationDeg)) * Math.sin(deg2rad(elevationDeg)));
+            
+            // For 2-sigma confidence (95.4%)
+            const confidence = 2;
+            
+            return {
+                groundRange: groundRange / 1000, // Convert to km
+                majorAxis: Math.max(alongTrackError, crossTrackError) * confidence / 1000, // Convert to km
+                minorAxis: Math.min(alongTrackError, crossTrackError) * confidence / 1000, // Convert to km
+                alongTrackError: alongTrackError * confidence / 1000, // Convert to km
+                crossTrackError: crossTrackError * confidence / 1000, // Convert to km
+                orientation: alongTrackError > crossTrackError ? 0 : Math.PI/2
+            };
+        }
+        
+        function updateVisualization() {
+            const result = calculateErrorEllipse();
+            
+            // Update metrics
+            document.getElementById('groundRange').textContent = result.groundRange.toFixed(2) + ' km';
+            document.getElementById('majorAxis').textContent = result.majorAxis.toFixed(3) + ' km';
+            document.getElementById('minorAxis').textContent = result.minorAxis.toFixed(3) + ' km';
+            document.getElementById('errorArea').textContent = (Math.PI * result.majorAxis * result.minorAxis / 4).toFixed(4) + ' km²';
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Calculate scale to fit the scene (km per pixel)
+            const maxDimension = Math.max(result.groundRange * 1.5, 2);
+            const scale = maxDimension / 300; // km per pixel
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            
+            // Draw grid
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 1;
+            const gridSpacing = Math.pow(10, Math.floor(Math.log10(maxDimension / 5)));
+            
+            for (let x = -maxDimension; x <= maxDimension; x += gridSpacing) {
+                ctx.beginPath();
+                ctx.moveTo(centerX + x/scale, 0);
+                ctx.lineTo(centerX + x/scale, canvas.height);
+                ctx.stroke();
+            }
+            
+            for (let y = -maxDimension; y <= maxDimension; y += gridSpacing) {
+                ctx.beginPath();
+                ctx.moveTo(0, centerY - y/scale);
+                ctx.lineTo(canvas.width, centerY - y/scale);
+                ctx.stroke();
+            }
+            
+            // Draw axes
+            ctx.strokeStyle = '#bdc3c7';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, centerY);
+            ctx.lineTo(canvas.width, centerY);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(centerX, 0);
+            ctx.lineTo(centerX, canvas.height);
+            ctx.stroke();
+            
+            // Sensor position (overhead view)
+            const sensorX = centerX;
+            const sensorY = centerY;
+            
+            // Target position
+            const targetX = centerX + result.groundRange / scale;
+            const targetY = centerY;
+            
+            // Draw line from sensor to target
+            ctx.strokeStyle = '#3498db';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(sensorX, sensorY);
+            ctx.lineTo(targetX, targetY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // Draw error ellipse
+            ctx.save();
+            ctx.translate(targetX, targetY);
+            
+            ctx.strokeStyle = '#e74c3c';
+            ctx.fillStyle = 'rgba(231, 76, 60, 0.2)';
+            ctx.lineWidth = 2;
+            
+            ctx.beginPath();
+            ctx.ellipse(0, 0, result.alongTrackError/scale, result.crossTrackError/scale, 0, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.stroke();
+            
+            ctx.restore();
+            
+            // Draw sensor
+            ctx.fillStyle = '#3498db';
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(sensorX, sensorY, 10, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.stroke();
+            
+            // Draw target
+            ctx.fillStyle = '#e74c3c';
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 6, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Labels
+            ctx.fillStyle = '#2c3e50';
+            ctx.font = 'bold 14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Sensor', sensorX, sensorY - 20);
+            ctx.fillText('Target', targetX, targetY + 25);
+            
+            // Scale bar
+            const scaleBarLength = gridSpacing / scale;
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(30, canvas.height - 30);
+            ctx.lineTo(30 + scaleBarLength, canvas.height - 30);
+            ctx.stroke();
+            
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(gridSpacing + ' km', 35, canvas.height - 35);
+            
+            // Side view diagram
+            const sideViewX = canvas.width - 150;
+            const sideViewY = 50;
+            const sideViewHeight = 100;
+            const sideViewWidth = 120;
+            
+            // Side view background
+            ctx.fillStyle = '#f8f9fa';
+            ctx.fillRect(sideViewX - 10, sideViewY - 10, sideViewWidth + 20, sideViewHeight + 20);
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(sideViewX - 10, sideViewY - 10, sideViewWidth + 20, sideViewHeight + 20);
+            
+            // Side view ground
+            ctx.strokeStyle = '#95a5a6';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(sideViewX, sideViewY + sideViewHeight);
+            ctx.lineTo(sideViewX + sideViewWidth, sideViewY + sideViewHeight);
+            ctx.stroke();
+            
+            // Side view sensor
+            const sensorSideX = sideViewX + 20;
+            const sensorSideY = sideViewY + 20;
+            
+            // Side view angle line
+            const angleLineLength = 60;
+            const elevRad = deg2rad(parseFloat(controls.elevationAngle.value));
+            const angleEndX = sensorSideX + angleLineLength * Math.cos(elevRad);
+            const angleEndY = sensorSideY + angleLineLength * Math.sin(elevRad);
+            
+            ctx.strokeStyle = '#3498db';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(sensorSideX, sensorSideY);
+            ctx.lineTo(angleEndX, angleEndY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // Side view vertical line
+            ctx.strokeStyle = '#bdc3c7';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(sensorSideX, sensorSideY);
+            ctx.lineTo(sensorSideX, sideViewY + sideViewHeight);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // Angle arc
+            ctx.strokeStyle = '#27ae60';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(sensorSideX, sensorSideY, 25, 0, elevRad);
+            ctx.stroke();
+            
+            // Side view sensor dot
+            ctx.fillStyle = '#3498db';
+            ctx.beginPath();
+            ctx.arc(sensorSideX, sensorSideY, 5, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Side view label
+            ctx.fillStyle = '#7f8c8d';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Side View', sideViewX + sideViewWidth/2, sideViewY - 15);
+            ctx.fillText(controls.elevationAngle.value + '°', sensorSideX + 35, sensorSideY + 15);
+        }
+        
+        // Initial visualization
+        updateVisualization();
+    </script>
+</body>
+</html>

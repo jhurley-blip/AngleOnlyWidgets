@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Error Ellipse Animation</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 2em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        
+        canvas {
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.3);
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .info {
+            color: rgba(255, 255, 255, 0.9);
+            text-align: center;
+            margin-top: 15px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        
+        .legend {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: white;
+            font-size: 14px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛰️ Sensor Error Ellipse Animation</h1>
+        <canvas id="canvas" width="800" height="600"></canvas>
+        
+        <div class="controls">
+            <button id="playPauseBtn" onclick="toggleAnimation()">▶️ Start</button>
+            <button onclick="resetAnimation()">🔄 Reset</button>
+            <button onclick="togglePath()">🛤️ Toggle Path</button>
+        </div>
+        
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background: #4ecdc4;"></div>
+                <span>Moving Sensor</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ffd93d;"></div>
+                <span>Stationary Target</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: rgba(255, 107, 107, 0.3); border-color: #ff6b6b;"></div>
+                <span>Error Ellipses</span>
+            </div>
+        </div>
+        
+        <div class="info">
+            Watch how the error ellipses around the <strong>stationary target</strong> shrink as the <strong>moving sensor</strong> gathers measurements from different angles.<br>
+            Each ellipse represents the uncertainty in the target's estimated position.
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let animationId;
+        let isAnimating = false;
+        let showPath = true;
+        let time = 0;
+        
+        // Animation parameters
+        const totalSteps = 50;
+        const ellipsesData = [];
+        
+        // Target position (stationary)
+        const targetPosition = {
+            x: canvas.width / 2,
+            y: canvas.height / 2
+        };
+        
+        // Sensor path - moves around the target
+        function getSensorPosition(t) {
+            const radius = 220;
+            const angle = (t / totalSteps) * Math.PI * 2;
+            
+            return {
+                x: targetPosition.x + radius * Math.cos(angle) + 60 * Math.sin(angle * 2.5),
+                y: targetPosition.y + radius * Math.sin(angle) + 40 * Math.cos(angle * 1.8)
+            };
+        }
+        
+        // Generate error ellipse parameters (centered on target)
+        function generateEllipseParams(step) {
+            // Ellipse gets smaller over time (uncertainty decreases)
+            const baseSize = 140;
+            const sizeReduction = Math.pow(0.88, step); // Exponential decay
+            const majorAxis = baseSize * sizeReduction;
+            const minorAxis = majorAxis * 0.12; // Very eccentric (ratio ~8:1)
+            
+            // Rotation based on sensor position relative to target
+            const sensorPos = getSensorPosition(step);
+            const dx = sensorPos.x - targetPosition.x;
+            const dy = sensorPos.y - targetPosition.y;
+            const sensorAngle = Math.atan2(dy, dx);
+            const rotation = sensorAngle + Math.sin(step * 0.1) * 0.15; // Major axis points toward sensor
+            
+            // Color that fades over time
+            const alpha = Math.max(0.1, 0.9 - step * 0.012);
+            
+            return {
+                x: targetPosition.x,
+                y: targetPosition.y,
+                majorAxis,
+                minorAxis,
+                rotation,
+                alpha,
+                step
+            };
+        }
+        
+        // Draw ellipse
+        function drawEllipse(ellipse) {
+            ctx.save();
+            ctx.translate(ellipse.x, ellipse.y);
+            ctx.rotate(ellipse.rotation);
+            
+            // Draw filled ellipse
+            ctx.beginPath();
+            ctx.ellipse(0, 0, ellipse.majorAxis, ellipse.minorAxis, 0, 0, 2 * Math.PI);
+            ctx.fillStyle = `rgba(255, 107, 107, ${ellipse.alpha * 0.2})`;
+            ctx.fill();
+            
+            // Draw ellipse border
+            ctx.strokeStyle = `rgba(255, 107, 107, ${ellipse.alpha})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        
+        // Draw sensor (moving)
+        function drawSensor(pos, size = 12) {
+            ctx.save();
+            
+            // Sensor body
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, size, 0, 2 * Math.PI);
+            ctx.fillStyle = '#4ecdc4';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            // Sensor antenna/indicator
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, size * 0.4, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            
+            // Detection beam towards target
+            const dx = targetPosition.x - pos.x;
+            const dy = targetPosition.y - pos.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const beamLength = distance * 0.3;
+            
+            ctx.strokeStyle = 'rgba(78, 205, 196, 0.4)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([5, 10]);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            ctx.lineTo(pos.x + (dx / distance) * beamLength, pos.y + (dy / distance) * beamLength);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // Pulsing effect
+            const pulseSize = size + Math.sin(Date.now() * 0.01) * 2;
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, pulseSize, 0, 2 * Math.PI);
+            ctx.strokeStyle = 'rgba(78, 205, 196, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        
+        // Draw target (stationary)
+        function drawTarget(pos, size = 15) {
+            ctx.save();
+            
+            // Target outer ring
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, size, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffd93d';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            // Target inner ring
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, size * 0.6, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ff6b35';
+            ctx.fill();
+            
+            // Target center
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, size * 0.25, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            
+            // Crosshairs
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pos.x - size * 0.4, pos.y);
+            ctx.lineTo(pos.x + size * 0.4, pos.y);
+            ctx.moveTo(pos.x, pos.y - size * 0.4);
+            ctx.lineTo(pos.x, pos.y + size * 0.4);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        
+        // Draw sensor path
+        function drawPath() {
+            if (!showPath) return;
+            
+            ctx.save();
+            ctx.strokeStyle = '#4ecdc4';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([5, 5]);
+            ctx.globalAlpha = 0.6;
+            
+            ctx.beginPath();
+            const startPos = getSensorPosition(0);
+            ctx.moveTo(startPos.x, startPos.y);
+            
+            for (let i = 1; i <= totalSteps; i++) {
+                const pos = getSensorPosition(i);
+                ctx.lineTo(pos.x, pos.y);
+            }
+            
+            ctx.stroke();
+            ctx.restore();
+        }
+        
+        // Animation loop
+        function animate() {
+            if (!isAnimating) return;
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw background gradient
+            const gradient = ctx.createRadialGradient(
+                canvas.width / 2, canvas.height / 2, 0,
+                canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) / 2
+            );
+            gradient.addColorStop(0, 'rgba(20, 30, 50, 0.1)');
+            gradient.addColorStop(1, 'rgba(20, 30, 50, 0.3)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw path
+            drawPath();
+            
+            // Update time (slower movement)
+            time += 0.15;
+            const currentStep = Math.floor(time);
+            
+            // Add new ellipse if we've moved to a new step
+            if (currentStep <= totalSteps && (!ellipsesData.length || ellipsesData[ellipsesData.length - 1].step < currentStep)) {
+                ellipsesData.push(generateEllipseParams(currentStep));
+            }
+            
+            // Draw all ellipses (centered on target)
+            ellipsesData.forEach(ellipse => {
+                drawEllipse(ellipse);
+            });
+            
+            // Always draw the stationary target
+            drawTarget(targetPosition);
+            
+            // Draw current sensor position
+            if (currentStep <= totalSteps) {
+                const currentPos = getSensorPosition(currentStep);
+                drawSensor(currentPos);
+                
+                // Draw sensor trail
+                ctx.save();
+                ctx.globalAlpha = 0.3;
+                for (let i = Math.max(0, currentStep - 5); i < currentStep; i++) {
+                    const pos = getSensorPosition(i);
+                    const alpha = (i - Math.max(0, currentStep - 5)) / 5;
+                    ctx.globalAlpha = alpha * 0.3;
+                    drawSensor(pos, 8);
+                }
+                ctx.restore();
+            }
+            
+            // Reset when animation completes
+            if (currentStep > totalSteps + 10) {
+                resetAnimation();
+                setTimeout(() => {
+                    toggleAnimation();
+                }, 1000);
+            }
+            
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        // Control functions
+        function toggleAnimation() {
+            const button = document.getElementById('playPauseBtn');
+            if (isAnimating) {
+                pauseAnimation();
+                button.innerHTML = '▶️ Start';
+            } else {
+                startAnimation();
+                button.innerHTML = '⏸️ Pause';
+            }
+        }
+        
+        function startAnimation() {
+            isAnimating = true;
+            animate();
+        }
+        
+        function pauseAnimation() {
+            isAnimating = false;
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+        }
+        
+        function resetAnimation() {
+            pauseAnimation();
+            time = 0;
+            ellipsesData.length = 0;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const button = document.getElementById('playPauseBtn');
+            button.innerHTML = '▶️ Start';
+        }
+        
+        function togglePath() {
+            showPath = !showPath;
+        }
+        
+        // Start animation automatically
+        setTimeout(() => {
+            toggleAnimation();
+        }, 1000);
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            // Keep canvas responsive
+            const container = canvas.parentElement;
+            const maxWidth = Math.min(800, container.clientWidth - 60);
+            canvas.style.maxWidth = maxWidth + 'px';
+            canvas.style.height = 'auto';
+        });
+        
+        // Initial resize
+        window.dispatchEvent(new Event('resize'));
+    </script>
+</body>
+</html>

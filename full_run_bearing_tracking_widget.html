@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bearing-Only Target Location Estimator</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 2em;
+            font-weight: 300;
+        }
+        
+        .header p {
+            margin: 10px 0 0 0;
+            opacity: 0.9;
+        }
+        
+        .content {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+        }
+        
+        .canvas-container {
+            flex: 1;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            position: relative;
+            background: #fafafa;
+        }
+        
+        canvas {
+            display: block;
+            border-radius: 8px;
+        }
+        
+        .controls {
+            width: 320px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        .control-group h3 {
+            margin: 0 0 10px 0;
+            color: #333;
+            font-size: 1.1em;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: transform 0.2s, box-shadow 0.2s;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .slider-container {
+            margin: 15px 0;
+        }
+        
+        .slider-container label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #555;
+            font-size: 14px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            margin: 5px 0;
+            height: 6px;
+            background: #ddd;
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #667eea;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        
+        .info-panel {
+            background: #e8f4fd;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+        
+        .info-panel h4 {
+            margin: 0 0 10px 0;
+            color: #1976D2;
+        }
+        
+        .stats {
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff3cd;
+            border-radius: 8px;
+            border-left: 4px solid #ffc107;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 13px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 3px;
+            margin-right: 10px;
+            border-radius: 2px;
+        }
+        
+        .legend-circle {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 10px;
+        }
+        
+        .geometry-info {
+            background: #f0f8ff;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #2c3e50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Bearing-Only Target Estimation</h1>
+            <p>Target at origin, sensor moves perpendicular</p>
+        </div>
+        
+        <div class="content">
+            <div class="canvas-container">
+                <canvas id="trackingCanvas" width="800" height="600"></canvas>
+            </div>
+            
+            <div class="controls">
+                <div class="control-group">
+                    <h3>Simulation Control</h3>
+                    <button onclick="resetSimulation()">Reset Simulation</button>
+                    <button onclick="runFullSimulation()" id="runFullBtn">Run Full Simulation</button>
+                    <button onclick="stepTracking()" id="stepBtn">Take Bearing Measurement</button>
+                </div>
+                <div class="control-group">
+                    <h3>Sensor Path Type</h3>
+                    <select id="pathTypeSelect" onchange="updatePathType()">
+                        <option value="line">Line Segment (Perpendicular)</option>
+                        <option value="circle">Circular Path</option>
+                        <option value="ellipse">Elliptical Path</option>
+                    </select>
+                </div>                
+                <div class="control-group">
+                    <h3>Geometry Parameters</h3>
+                    <div class="slider-container">
+                        <label>Range from Target: <span id="rangeValue">10</span> km</label>
+                        <input type="range" id="rangeSlider" min="5" max="100" step="5" value="10" onchange="updateRange()">
+                    </div>
+                    <div class="slider-container">
+                        <label>Sensor Path Length: <span id="pathValue">20</span> km</label>
+                        <input type="range" id="pathSlider" min="10" max="100" step="5" value="20" onchange="updatePath()">
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Measurement Parameters</h3>
+                    <div class="slider-container">
+                        <label>Bearing Error (σ): <span id="noiseValue">2.0</span>°</label>
+                        <input type="range" id="noiseSlider" min="0.5" max="45" step="0.5" value="2.0" onchange="updateNoise()">
+                    </div>
+                </div>
+                
+                <div class="info-panel">
+                    <h4>Estimation Results</h4>
+                    <div class="stats" id="stats">
+                        Ready to take first measurement
+                    </div>
+                    <div class="geometry-info" id="geometryInfo">
+                        Perpendicular motion provides optimal triangulation geometry
+                    </div>
+                </div>
+                
+                <div class="legend">
+                    <h4>Legend</h4>
+                    <div class="legend-item">
+                        <div class="legend-circle" style="background: #ff4444;"></div>
+                        Target at Origin
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-circle" style="background: #4444ff;"></div>
+                        Current Sensor Position
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-circle" style="background: #44ff44;"></div>
+                        Estimated Target Location
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #666;"></div>
+                        Sensor Path (Perpendicular)
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255,100,100,0.6);"></div>
+                        Measured Bearing Lines
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(200,200,200,0.3);"></div>
+                        Bearing Error Cone (±2σ)
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(100,255,100,0.3);"></div>
+                        Error Ellipse (3σ = 99.7%)
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class BearingTracker {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d');
+                
+                // Fixed target at origin (center of canvas)
+                this.target = {
+                    x: this.canvas.width / 2,
+                    y: this.canvas.height / 2
+                };
+                
+                // Parameters in km
+                this.rangeFromTarget = 10; // km
+                this.pathLength = 20; // km
+                this.bearingNoise = 2.0; // degrees standard deviation
+                
+                // Dynamic scale calculation
+                this.updateScale();
+                
+                this.reset();
+            }
+            
+            updateScale() {
+                // Dynamically calculate scale so range circle fits nicely in view
+                // Target range circle should be about 200 pixels radius for good visualization
+                const desiredRangeRadius = 200;
+                this.scale = this.rangeFromTarget / desiredRangeRadius;
+                
+                // Calculate appropriate grid spacing based on scale
+                if (this.scale <= 0.05) {
+                    this.gridSpacingKm = 2;
+                    this.scaleSpacingKm = 5;
+                } else if (this.scale <= 0.1) {
+                    this.gridSpacingKm = 5;
+                    this.scaleSpacingKm = 10;
+                } else if (this.scale <= 0.25) {
+                    this.gridSpacingKm = 10;
+                    this.scaleSpacingKm = 20;
+                } else {
+                    this.gridSpacingKm = 20;
+                    this.scaleSpacingKm = 50;
+                }
+            }
+            
+            reset() {
+                this.sensorPath = [];
+                this.bearingMeasurements = [];
+                this.estimates = [];
+                this.currentStep = 0;
+                
+                this.generateSensorPath();
+                this.draw();
+                this.updateUI();
+            }
+            
+            generateSensorPath() {
+                // Update scale based on current range
+                this.updateScale();
+                
+                // Create a straight path perpendicular to target
+                // Convert km to pixels for display
+                this.sensorPath = [];
+                
+/*                const rangePixels = this.rangeFromTarget / this.scale;
+                const pathPixels = this.pathLength / this.scale;
+                
+                const startX = this.target.x - pathPixels / 2;
+                const endX = this.target.x + pathPixels / 2;
+                const sensorY = this.target.y - rangePixels;
+                
+                const steps = 50;
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    const x = startX + t * (endX - startX);
+                    this.sensorPath.push({x: x, y: sensorY});
+                }
+*/				
+
+				const slider = document.getElementById('pathTypeSelect');
+				const value = parseFloat(slider.option);
+				const steps = 50;
+                
+                switch (value) {
+                    case 'line':
+                        this.generateLinePath(steps);
+                        break;
+                    case 'circle':
+                        this.generateCircularPath(steps);
+                        break;
+                    case 'ellipse':
+                        this.generateEllipticalPath(steps);
+                        break;
+                    default:
+                        this.generateLinePath(steps);
+                }
+            }				
+			generateLinePath(steps) {
+                // Create a straight path perpendicular to target (original implementation)
+                const rangePixels = this.rangeFromTarget / this.scale;
+                const pathPixels = this.pathLength / this.scale;
+                
+                const startX = this.target.x - pathPixels / 2;
+                const endX = this.target.x + pathPixels / 2;
+                const sensorY = this.target.y - rangePixels;
+                
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    const x = startX + t * (endX - startX);
+                    this.sensorPath.push({x: x, y: sensorY});
+                }
+            }
+            
+            generateCircularPath(steps) {
+                // Create a circular path around the target
+                const radiusPixels = this.rangeFromTarget / this.scale;
+                const arcCoverage = this.pathLength / 100.0; // pathLength is percentage (25-100%)
+                
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    const angle = t * 2 * Math.PI * arcCoverage; // Partial or full circle
+                    const x = this.target.x + Math.cos(angle) * radiusPixels;
+                    const y = this.target.y + Math.sin(angle) * radiusPixels;
+                    this.sensorPath.push({x: x, y: y});
+                }
+            }
+            
+            generateEllipticalPath(steps) {
+                // Create an elliptical path around the target
+                // rangeFromTarget = semi-major axis, pathLength = semi-minor axis
+                const semiMajorPixels = this.rangeFromTarget / this.scale;
+                const semiMinorPixels = this.pathLength / this.scale;
+                
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    const angle = t * 2 * Math.PI; // Full ellipse
+                    const x = this.target.x + Math.cos(angle) * semiMajorPixels;
+                    const y = this.target.y + Math.sin(angle) * semiMinorPixels;
+                    this.sensorPath.push({x: x, y: y});
+                }
+            }
+			
+            stepTracking() {
+                if (this.currentStep >= this.sensorPath.length) {
+                    document.getElementById('stepBtn').disabled = true;
+                    document.getElementById('stepBtn').textContent = "Measurement Complete";
+                    return false;
+                }
+                
+                const sensorPos = this.sensorPath[this.currentStep];
+                const trueBearing = this.calculateBearing(sensorPos, this.target);
+                
+                // Generate bearing error with better control
+                // Use uniform distribution within ±σ for more predictable bounds
+                const maxError = this.bearingNoise; // ±σ bounds
+                const bearingError = (Math.random() - 0.5) * 2 * maxError;
+                const noisyBearing = trueBearing + bearingError;
+                
+                this.bearingMeasurements.push({
+                    position: sensorPos,
+                    bearing: noisyBearing,
+                    trueBearing: trueBearing,
+                    bearingError: bearingError,
+                    maxExpectedError: maxError,
+                    step: this.currentStep
+                });
+                
+                // Update estimate if we have enough measurements
+                if (this.bearingMeasurements.length >= 2) {
+                    this.updateEstimate();
+                }
+                
+                this.currentStep++;
+                this.draw();
+                this.updateUI();
+                
+                if (this.currentStep >= this.sensorPath.length) {
+                    document.getElementById('stepBtn').textContent = "Measurement Complete";
+                    document.getElementById('stepBtn').disabled = true;
+                }
+				return true;
+            }   
+            gaussianRandom() {
+                // Box-Muller transform for Gaussian random numbers
+                let u = 0, v = 0;
+                while(u === 0) u = Math.random();
+                while(v === 0) v = Math.random();
+                return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+            }
+            
+            calculateBearing(from, to) {
+                const dx = to.x - from.x;
+                const dy = to.y - from.y;
+                return Math.atan2(dy, dx) * 180 / Math.PI;
+            }
+            
+            updateEstimate() {
+                const measurements = this.bearingMeasurements;
+                if (measurements.length < 2) return;
+                
+                // Use ALL measurements equally weighted in least squares solution
+                let A = [];
+                let b = [];
+                
+                // Explicitly process every single measurement
+                for (let i = 0; i < measurements.length; i++) {
+                    const pos = measurements[i].position;
+                    const bearing = measurements[i].bearing * Math.PI / 180;
+                    
+                    // Line equation: -sin(bearing) * x + cos(bearing) * y = -sin(bearing) * px + cos(bearing) * py
+                    const sinB = Math.sin(bearing);
+                    const cosB = Math.cos(bearing);
+                    
+                    A.push([-sinB, cosB]);
+                    b.push(-sinB * pos.x + cosB * pos.y);
+                }
+                
+                // Solve using normal equations with ALL measurements
+                const AtA = this.multiplyMatrices(this.transpose(A), A);
+                const Atb = this.multiplyMatrixVector(this.transpose(A), b);
+                
+                const estimate = this.solve2x2(AtA, Atb);
+                
+                if (estimate) {
+                    const errorPixels = this.calculateError(estimate);
+                    const errorKm = errorPixels * this.scale;
+                    
+                    // Calculate covariance matrix for error ellipse using ALL measurements
+                    const covariance = this.calculateCovariance(A, AtA);
+                    const uncertaintyKm = this.calculateUncertainty(measurements.length);
+                    
+                    this.estimates.push({
+                        position: estimate,
+                        errorPixels: errorPixels,
+                        errorKm: errorKm,
+                        uncertaintyKm: uncertaintyKm,
+                        covariance: covariance,
+                        measurementCount: measurements.length,
+                        usedAllMeasurements: true
+                    });
+                }
+            }
+            
+            calculateCovariance(A, AtA) {
+                // Calculate covariance matrix from least squares
+                // For bearing-only tracking, the measurement error variance in position space
+                // is approximately (bearing_error_rad * range)^2
+                const bearingErrorRad = this.bearingNoise * Math.PI / 180;
+                const rangePixels = this.rangeFromTarget / this.scale;
+                
+                // Position error variance (in pixels^2) due to bearing uncertainty
+                const sigma2_pixels = Math.pow(bearingErrorRad * rangePixels, 2);
+                
+                // Scale up to account for realistic uncertainty
+                const scaleFactor = 3.0; // Make ellipse more realistic size
+                const sigma2 = sigma2_pixels * scaleFactor;
+                
+                // Invert AtA matrix to get covariance
+                const det = AtA[0][0] * AtA[1][1] - AtA[0][1] * AtA[1][0];
+                if (Math.abs(det) < 1e-10) return null;
+                
+                const AtA_inv = [
+                    [AtA[1][1] / det, -AtA[0][1] / det],
+                    [-AtA[1][0] / det, AtA[0][0] / det]
+                ];
+                
+                // Covariance matrix: sigma^2 * (A^T * A)^(-1)
+                return [
+                    [AtA_inv[0][0] * sigma2, AtA_inv[0][1] * sigma2],
+                    [AtA_inv[1][0] * sigma2, AtA_inv[1][1] * sigma2]
+                ];
+            }
+            
+            calculateUncertainty(numMeasurements) {
+                // Simplified uncertainty model based on number of measurements and geometry
+                const baseUncertaintyKm = this.bearingNoise * this.rangeFromTarget * Math.PI / 180;
+                return baseUncertaintyKm / Math.sqrt(numMeasurements);
+            }
+            
+            solve2x2(A, b) {
+                const det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+                if (Math.abs(det) < 1e-10) return null;
+                
+                return {
+                    x: (A[1][1] * b[0] - A[0][1] * b[1]) / det,
+                    y: (-A[1][0] * b[0] + A[0][0] * b[1]) / det
+                };
+            }
+            
+            calculateError(estimate) {
+                const dx = estimate.x - this.target.x;
+                const dy = estimate.y - this.target.y;
+                return Math.sqrt(dx * dx + dy * dy);
+            }
+            
+            transpose(matrix) {
+                return matrix[0].map((_, i) => matrix.map(row => row[i]));
+            }
+            
+            multiplyMatrices(A, B) {
+                const result = [];
+                for (let i = 0; i < A.length; i++) {
+                    result[i] = [];
+                    for (let j = 0; j < B[0].length; j++) {
+                        let sum = 0;
+                        for (let k = 0; k < B.length; k++) {
+                            sum += A[i][k] * B[k][j];
+                        }
+                        result[i][j] = sum;
+                    }
+                }
+                return result;
+            }
+            
+            multiplyMatrixVector(A, b) {
+                return A.map(row => row.reduce((sum, val, i) => sum + val * b[i], 0));
+            }
+            
+            pixelsToKm(pixels) {
+                return pixels * this.scale;
+            }
+            
+            kmToPixels(km) {
+                return km / this.scale;
+            }
+            
+            draw() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Draw coordinate system
+                this.drawCoordinateSystem();
+                
+                // Draw sensor path
+                this.drawSensorPath();
+                
+                // Draw bearing lines
+                this.drawBearingLines();
+                
+                // Draw target at origin
+                this.drawTarget();
+                
+                // Draw current sensor position
+                if (this.currentStep > 0 && this.currentStep <= this.sensorPath.length) {
+                    this.drawSensor();
+                }
+                
+                // Draw estimates and uncertainty
+                this.drawEstimates();
+            }
+            
+            drawCoordinateSystem() {
+                const centerX = this.target.x;
+                const centerY = this.target.y;
+                
+                // Grid (dynamic spacing based on scale)
+                this.ctx.strokeStyle = '#f0f0f0';
+                this.ctx.lineWidth = 1;
+                
+                const gridSpacingPixels = this.kmToPixels(this.gridSpacingKm);
+                
+                for (let x = 0; x <= this.canvas.width; x += gridSpacingPixels) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x, 0);
+                    this.ctx.lineTo(x, this.canvas.height);
+                    this.ctx.stroke();
+                }
+                
+                for (let y = 0; y <= this.canvas.height; y += gridSpacingPixels) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, y);
+                    this.ctx.lineTo(this.canvas.width, y);
+                    this.ctx.stroke();
+                }
+                
+                // Main axes
+                this.ctx.strokeStyle = '#ddd';
+                this.ctx.lineWidth = 2;
+                
+                // X-axis
+                this.ctx.beginPath();
+                this.ctx.moveTo(0, centerY);
+                this.ctx.lineTo(this.canvas.width, centerY);
+                this.ctx.stroke();
+                
+                // Y-axis
+                this.ctx.beginPath();
+                this.ctx.moveTo(centerX, 0);
+                this.ctx.lineTo(centerX, this.canvas.height);
+                this.ctx.stroke();
+                
+                // Scale labels (dynamic spacing)
+                this.ctx.fillStyle = '#666';
+                this.ctx.font = '12px Arial';
+                this.ctx.textAlign = 'center';
+                
+                const scaleSpacingPixels = this.kmToPixels(this.scaleSpacingKm);
+                const maxLabels = 3; // Don't overcrowd with labels
+                
+                for (let i = 1; i <= maxLabels; i++) {
+                    const labelValue = i * this.scaleSpacingKm;
+                    const pixelDistance = i * scaleSpacingPixels;
+                    
+                    // Only draw labels if they fit within canvas
+                    if (centerX + pixelDistance <= this.canvas.width) {
+                        // Positive X
+                        this.ctx.fillText(`${labelValue}km`, centerX + pixelDistance, centerY + 15);
+                    }
+                    if (centerX - pixelDistance >= 0) {
+                        // Negative X  
+                        this.ctx.fillText(`-${labelValue}km`, centerX - pixelDistance, centerY + 15);
+                    }
+                    if (centerY - pixelDistance >= 0) {
+                        // Positive Y (up is negative in canvas coordinates)
+                        this.ctx.fillText(`${labelValue}km`, centerX + 15, centerY - pixelDistance);
+                    }
+                    if (centerY + pixelDistance <= this.canvas.height) {
+                        // Negative Y
+                        this.ctx.fillText(`-${labelValue}km`, centerX + 15, centerY + pixelDistance);
+                    }
+                }
+            }
+            
+            drawSensorPath() {
+                if (this.sensorPath.length < 2) return;
+                
+                this.ctx.strokeStyle = '#666';
+                this.ctx.lineWidth = 3;
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.sensorPath[0].x, this.sensorPath[0].y);
+                
+                for (let i = 1; i < this.sensorPath.length; i++) {
+                    this.ctx.lineTo(this.sensorPath[i].x, this.sensorPath[i].y);
+                }
+                this.ctx.stroke();
+                
+                // Draw range circle for reference
+                this.ctx.strokeStyle = '#ccc';
+                this.ctx.lineWidth = 1;
+                this.ctx.setLineDash([5, 5]);
+                this.ctx.beginPath();
+                const rangePixels = this.kmToPixels(this.rangeFromTarget);
+                this.ctx.arc(this.target.x, this.target.y, rangePixels, 0, 2 * Math.PI);
+                this.ctx.stroke();
+                this.ctx.setLineDash([]);
+            }
+            
+            drawBearingLines() {
+                for (let i = 0; i < this.bearingMeasurements.length; i++) {
+                    const measurement = this.bearingMeasurements[i];
+                    const bearing = measurement.bearing * Math.PI / 180;
+                    const trueBearing = measurement.trueBearing * Math.PI / 180;
+                    
+                    // Calculate line length to ensure it goes well past the target
+                    const maxDimension = Math.max(this.canvas.width, this.canvas.height);
+                    const lineLength = maxDimension * 1.5; // Extend well beyond canvas
+                    
+                    // Draw true bearing line (faint)
+                    this.ctx.strokeStyle = 'rgba(150, 150, 150, 0.3)';
+                    this.ctx.lineWidth = 1;
+                    
+                    const trueEndX = measurement.position.x + Math.cos(trueBearing) * lineLength;
+                    const trueEndY = measurement.position.y + Math.sin(trueBearing) * lineLength;
+                    const trueStartX = measurement.position.x - Math.cos(trueBearing) * lineLength * 0.3;
+                    const trueStartY = measurement.position.y - Math.sin(trueBearing) * lineLength * 0.3;
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(trueStartX, trueStartY);
+                    this.ctx.lineTo(trueEndX, trueEndY);
+                    this.ctx.stroke();
+                    
+                    // Draw measured bearing line (with error)
+                    const alpha = Math.max(0.4, 1.0 - i * 0.08);
+                    this.ctx.strokeStyle = `rgba(255, 100, 100, ${alpha})`;
+                    this.ctx.lineWidth = 2;
+                    
+                    const endX = measurement.position.x + Math.cos(bearing) * lineLength;
+                    const endY = measurement.position.y + Math.sin(bearing) * lineLength;
+                    const startX = measurement.position.x - Math.cos(bearing) * lineLength * 0.3;
+                    const startY = measurement.position.y - Math.sin(bearing) * lineLength * 0.3;
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(startX, startY);
+                    this.ctx.lineTo(endX, endY);
+                    this.ctx.stroke();
+                }
+            }
+            
+            drawTarget() {
+                // Target at origin
+                this.ctx.fillStyle = '#ff4444';
+                this.ctx.strokeStyle = '#ffffff';
+                this.ctx.lineWidth = 3;
+                
+                this.ctx.beginPath();
+                this.ctx.arc(this.target.x, this.target.y, 10, 0, 2 * Math.PI);
+                this.ctx.fill();
+                this.ctx.stroke();
+                
+                // Cross hairs
+                this.ctx.strokeStyle = '#ffffff';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.target.x - 6, this.target.y);
+                this.ctx.lineTo(this.target.x + 6, this.target.y);
+                this.ctx.moveTo(this.target.x, this.target.y - 6);
+                this.ctx.lineTo(this.target.x, this.target.y + 6);
+                this.ctx.stroke();
+            }
+            
+            drawSensor() {
+                const pos = this.sensorPath[this.currentStep - 1];
+                
+                this.ctx.fillStyle = '#4444ff';
+                this.ctx.strokeStyle = '#ffffff';
+                this.ctx.lineWidth = 2;
+                
+                this.ctx.beginPath();
+                this.ctx.arc(pos.x, pos.y, 8, 0, 2 * Math.PI);
+                this.ctx.fill();
+                this.ctx.stroke();
+                
+                // Direction indicator
+                this.ctx.strokeStyle = '#4444ff';
+                this.ctx.lineWidth = 3;
+                this.ctx.beginPath();
+                this.ctx.moveTo(pos.x - 10, pos.y);
+                this.ctx.lineTo(pos.x + 10, pos.y);
+                this.ctx.stroke();
+            }
+            
+            drawEstimates() {
+                if (this.estimates.length === 0) return;
+                
+                const latest = this.estimates[this.estimates.length - 1];
+                
+                // Draw 3-sigma uncertainty ellipse (99.7% confidence)
+                if (latest.covariance) {
+                    this.drawErrorEllipse(latest.position, latest.covariance, 3.0, 'rgba(100, 255, 100, 0.3)', 'rgba(100, 255, 100, 0.8)');
+                }
+                
+                // Draw estimate point
+                this.ctx.fillStyle = '#44ff44';
+                this.ctx.strokeStyle = '#ffffff';
+                this.ctx.lineWidth = 2;
+                
+                this.ctx.beginPath();
+                this.ctx.arc(latest.position.x, latest.position.y, 6, 0, 2 * Math.PI);
+                this.ctx.fill();
+                this.ctx.stroke();
+                
+                // Draw error line
+                this.ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
+                this.ctx.lineWidth = 2;
+                this.ctx.setLineDash([5, 5]);
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.target.x, this.target.y);
+                this.ctx.lineTo(latest.position.x, latest.position.y);
+                this.ctx.stroke();
+                this.ctx.setLineDash([]);
+            }
+            
+            drawErrorEllipse(center, covariance, sigmaLevel, fillColor, strokeColor) {
+                // Calculate eigenvalues and eigenvectors of covariance matrix
+                const a = covariance[0][0];
+                const b = covariance[0][1];
+                const c = covariance[1][0];
+                const d = covariance[1][1];
+                
+                // Eigenvalues (handle numerical precision issues)
+                const trace = a + d;
+                const det = a * d - b * c;
+                const discriminant = Math.max(0, trace * trace - 4 * det);
+                const lambda1 = (trace + Math.sqrt(discriminant)) / 2;
+                const lambda2 = (trace - Math.sqrt(discriminant)) / 2;
+                
+                // Semi-axes lengths (scaled by sigma level)
+                const semiMajor = Math.sqrt(Math.max(0, lambda1)) * sigmaLevel;
+                const semiMinor = Math.sqrt(Math.max(0, lambda2)) * sigmaLevel;
+                
+                // Ensure minimum ellipse size for visibility
+                const minSize = 3;
+                const adjustedMajor = Math.max(minSize, semiMajor);
+                const adjustedMinor = Math.max(minSize, semiMinor);
+                
+                // Rotation angle
+                let angle = 0;
+                if (Math.abs(b) > 1e-10) {
+                    angle = Math.atan2(lambda1 - a, b);
+                } else if (a >= d) {
+                    angle = 0;
+                } else {
+                    angle = Math.PI / 2;
+                }
+                
+                // Draw ellipse
+                this.ctx.save();
+                this.ctx.translate(center.x, center.y);
+                this.ctx.rotate(angle);
+                
+                // Fill ellipse
+                this.ctx.fillStyle = fillColor;
+                this.ctx.beginPath();
+                this.ctx.ellipse(0, 0, adjustedMajor, adjustedMinor, 0, 0, 2 * Math.PI);
+                this.ctx.fill();
+                
+                // Stroke ellipse
+                this.ctx.strokeStyle = strokeColor;
+                this.ctx.lineWidth = 2;
+                this.ctx.stroke();
+                
+                this.ctx.restore();
+            }
+            
+            updateUI() {
+                const stats = document.getElementById('stats');
+                const geometryInfo = document.getElementById('geometryInfo');
+                
+                let html = `Measurements taken: ${this.bearingMeasurements.length}<br>`;
+                html += `Range to target: ${this.rangeFromTarget} km<br>`;
+                html += `Scale: 1 pixel = ${this.scale.toFixed(3)} km<br>`;
+                
+                if (this.currentStep > 0) {
+                    const currentPos = this.sensorPath[this.currentStep - 1];
+                    const sensorXKm = this.pixelsToKm(currentPos.x - this.target.x);
+                    html += `Sensor position: (${sensorXKm.toFixed(1)}, ${-this.rangeFromTarget}) km<br>`;
+                    
+                    // Show latest bearing measurement error
+                    if (this.bearingMeasurements.length > 0) {
+                        const latestMeasurement = this.bearingMeasurements[this.bearingMeasurements.length - 1];
+                        const withinBounds = Math.abs(latestMeasurement.bearingError) <= latestMeasurement.maxExpectedError;
+                        const boundsIndicator = withinBounds ? "✓" : "✗";
+                        html += `Latest bearing error: ${latestMeasurement.bearingError.toFixed(2)}° ${boundsIndicator} (±${latestMeasurement.maxExpectedError.toFixed(1)}°)<br>`;
+                    }
+                }
+                
+                if (this.estimates.length > 0) {
+                    const latest = this.estimates[this.estimates.length - 1];
+                    const estXKm = this.pixelsToKm(latest.position.x - this.target.x);
+                    const estYKm = this.pixelsToKm(this.target.y - latest.position.y);
+                    
+                    html += `Using ALL ${latest.measurementCount} measurements<br>`;
+                    html += `Estimated position: (${estXKm.toFixed(3)}, ${estYKm.toFixed(3)}) km<br>`;
+                    html += `True position: (0.000, 0.000) km<br>`;
+                    html += `Position error: ${latest.errorKm.toFixed(3)} km<br>`;
+                    
+                    // Show error ellipse information
+                    if (latest.covariance) {
+                        const a = latest.covariance[0][0];
+                        const d = latest.covariance[1][1];
+                        const b = latest.covariance[0][1];
+                        
+                        // Calculate eigenvalues for ellipse axes
+                        const trace = a + d;
+                        const det = a * d - b * b;
+                        const discriminant = Math.max(0, trace * trace - 4 * det);
+                        const lambda1 = (trace + Math.sqrt(discriminant)) / 2;
+                        const lambda2 = (trace - Math.sqrt(discriminant)) / 2;
+                        
+                        const majorAxis = Math.sqrt(Math.max(0, lambda1)) * this.scale * 3.0; // 3-sigma
+                        const minorAxis = Math.sqrt(Math.max(0, lambda2)) * this.scale * 3.0; // 3-sigma
+                        
+                        html += `Error ellipse (3σ): ${majorAxis.toFixed(3)} × ${minorAxis.toFixed(3)} km<br>`;
+                    }
+                    
+                    if (this.estimates.length > 1) {
+                        const initial = this.estimates[0];
+                        const improvement = ((initial.errorKm - latest.errorKm) / initial.errorKm * 100);
+                        html += `Improvement: ${improvement.toFixed(1)}%`;
+                    }
+                    
+                    // Update geometry info
+                    const angleDiversity = this.calculateAngleDiversity();
+                    const gdop = latest.uncertaintyKm / (this.bearingNoise * this.rangeFromTarget * Math.PI / 180);
+                    
+                    // Show bearing error statistics
+                    const errors = this.bearingMeasurements.map(m => Math.abs(m.bearingError));
+                    const maxError = Math.max(...errors);
+                    const avgError = errors.reduce((a, b) => a + b, 0) / errors.length;
+                    const maxExpected = this.bearingNoise;
+                    const allWithinBounds = errors.every(e => e <= maxExpected);
+                    const boundsCheck = allWithinBounds ? "✓" : "✗";
+                    
+                    geometryInfo.innerHTML = `ALL ${latest.measurementCount} measurements used in estimate<br>` +
+                        `Bearing errors ${boundsCheck}: avg=${avgError.toFixed(2)}°, max=${maxError.toFixed(2)}° (limit=±${maxExpected.toFixed(1)}°)`;
+                } else if (this.bearingMeasurements.length > 0) {
+                    html += 'Need 2+ measurements for estimation';
+                    
+                    // Show bearing error statistics for current measurements
+                    const errors = this.bearingMeasurements.map(m => Math.abs(m.bearingError));
+                    const maxError = Math.max(...errors);
+                    const avgError = errors.reduce((a, b) => a + b, 0) / errors.length;
+                    const maxExpected = this.bearingNoise;
+                    const allWithinBounds = errors.every(e => e <= maxExpected);
+                    const boundsCheck = allWithinBounds ? "✓" : "✗";
+                    
+                    geometryInfo.innerHTML = `Collecting measurements...<br>` +
+                        `Bearing errors ${boundsCheck}: avg=${avgError.toFixed(2)}°, max=${maxError.toFixed(2)}° (limit=±${maxExpected.toFixed(1)}°)`;
+                } else {
+                    geometryInfo.innerHTML = `Perpendicular motion provides optimal triangulation<br>Expected bearing error: ±${(this.bearingNoise).toFixed(1)}° (σ bounds)`;
+                }
+                
+                stats.innerHTML = html;
+            }
+            
+            calculateAngleDiversity() {
+                if (this.bearingMeasurements.length < 2) return 0;
+                
+                const angles = this.bearingMeasurements.map(m => m.trueBearing);
+                const minAngle = Math.min(...angles);
+                const maxAngle = Math.max(...angles);
+                return maxAngle - minAngle;
+            }
+        }
+        
+        let tracker;
+        
+        function resetSimulation() {
+            tracker.reset();
+            document.getElementById('stepBtn').disabled = false;
+            document.getElementById('stepBtn').textContent = "Take Bearing Measurement";
+        }
+        
+        function stepTracking() {
+            tracker.stepTracking();
+        }
+
+        function runFullSimulation() {
+            resetSimulation();
+            runCount = 0;
+			do {
+			setTimeout(
+				tracker.stepTracking()
+				, 50.0);
+			} while (runCount++ < 50);
+		}    
+
+        function updateRange() {
+            const slider = document.getElementById('rangeSlider');
+            const value = parseFloat(slider.value);
+            tracker.rangeFromTarget = value;
+            tracker.generateSensorPath();
+            tracker.draw();
+            tracker.updateUI();
+			resetSimulation();
+            document.getElementById('rangeValue').textContent = value;
+        }
+        
+        function updatePathType() {
+            const slider = document.getElementById('pathSlider');
+            const value = parseInt(slider.value);
+            tracker.pathLength = value;
+            tracker.generateSensorPath();
+            tracker.draw();
+            tracker.updateUI();
+			resetSimulation();			
+            document.getElementById('pathValue').textContent = value;
+        }
+        
+        function updateNoise() {
+            const slider = document.getElementById('noiseSlider');
+            const value = parseFloat(slider.value);
+            tracker.bearingNoise = value
+			resetSimulation();			
+            document.getElementById('noiseValue').textContent = value.toFixed(1);
+        }
+        
+        // Initialize the tracker when the page loads
+        window.addEventListener('load', () => {
+            tracker = new BearingTracker('trackingCanvas');
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Single Platform Geolocation Animation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+            margin-bottom: 20px;
+        }
+        
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        .btn {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            margin: 0 10px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .canvas-container {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+            margin-bottom: 30px;
+        }
+        
+        canvas {
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 10px;
+            background: radial-gradient(circle at center, #0a1a2a 0%, #051018 100%);
+            display: block;
+            margin: 0 auto;
+        }
+        
+        .info-panel {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .info-card {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+        }
+        
+        .info-card h3 {
+            margin-top: 0;
+            color: #64ffda;
+            font-size: 1.3rem;
+        }
+        
+        .info-card ul {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        
+        .info-card li {
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+        
+        .status {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+        
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+        }
+        
+        @media (max-width: 768px) {
+            .info-panel {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            .legend {
+                gap: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🛩️ Single Platform Geolocation</h1>
+            <p>Watch how a moving platform determines target location using angle-only measurements</p>
+        </div>
+        
+        <div class="controls">
+            <button class="btn" onclick="startAnimation()">▶️ Start</button>
+            <button class="btn" onclick="stopAnimation()">⏸️ Pause</button>
+            <button class="btn" onclick="resetAnimation()">🔄 Reset</button>
+        </div>
+        
+        <div class="canvas-container">
+            <canvas id="geoCanvas" width="800" height="600"></canvas>
+            
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00ff41;"></div>
+                    <span>Platform Path</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff3366;"></div>
+                    <span>Target</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffaa00;"></div>
+                    <span>Bearing Lines</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00aaff;"></div>
+                    <span>Platform</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff00ff;"></div>
+                    <span>Estimated Position</span>
+                </div>
+            </div>
+            
+            <div class="status" id="status">Click Start to begin geolocation simulation</div>
+        </div>
+        
+        <div class="info-panel">
+            <div class="info-card">
+                <h3>🎯 How It Works</h3>
+                <ul>
+                    <li><strong>Single Bearing:</strong> One angle measurement creates a line of bearing, but infinite range possibilities</li>
+                    <li><strong>Platform Movement:</strong> As the platform moves, it takes measurements from new positions</li>
+                    <li><strong>Triangulation:</strong> Multiple bearing lines intersect to reveal the target's location</li>
+                    <li><strong>Accuracy:</strong> More measurements from diverse angles improve precision</li>
+                </ul>
+            </div>
+            
+            <div class="info-card">
+                <h3>📡 Real-World Applications</h3>
+                <ul>
+                    <li><strong>Radar Systems:</strong> Aircraft tracking ground or air targets</li>
+                    <li><strong>Naval Operations:</strong> Ships locating coastal or surface targets</li>
+                    <li><strong>Electronic Warfare:</strong> Direction finding of radio emissions</li>
+                    <li><strong>Search & Rescue:</strong> Locating emergency beacons</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('geoCanvas');
+        const ctx = canvas.getContext('2d');
+        const status = document.getElementById('status');
+        
+        let animationId = null;
+        let time = 0;
+        let isRunning = false;
+        let bearingLines = [];
+        let platformPositions = [];
+        let estimatedPositions = [];
+        
+        // Animation parameters
+        const target = { x: 600, y: 400 };
+        const platformSpeed = 0.02;
+        const measurementInterval = 30; // frames between measurements
+        
+        function getPlatformPosition(t) {
+            // Circular path around the operational area
+            const centerX = 300;
+            const centerY = 200;
+            const radius = 150;
+            return {
+                x: centerX + radius * Math.cos(t),
+                y: centerY + radius * Math.sin(t)
+            };
+        }
+        
+        function calculateBearing(from, to) {
+            return Math.atan2(to.y - from.y, to.x - from.x);
+        }
+        
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 1;
+            
+            for (let x = 0; x < canvas.width; x += 50) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            
+            for (let y = 0; y < canvas.height; y += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+        
+        function drawTarget() {
+            ctx.fillStyle = '#ff3366';
+            ctx.beginPath();
+            ctx.arc(target.x, target.y, 8, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Target crosshairs
+            ctx.strokeStyle = '#ff3366';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(target.x - 15, target.y);
+            ctx.lineTo(target.x + 15, target.y);
+            ctx.moveTo(target.x, target.y - 15);
+            ctx.lineTo(target.x, target.y + 15);
+            ctx.stroke();
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('TARGET', target.x, target.y - 25);
+        }
+        
+        function drawPlatform(position, isActive = false) {
+            if (isActive) {
+                // Active platform with glow effect
+                ctx.shadowColor = '#00aaff';
+                ctx.shadowBlur = 15;
+                ctx.fillStyle = '#00aaff';
+            } else {
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'rgba(0,170,255,0.3)';
+            }
+            
+            // Platform triangle
+            ctx.beginPath();
+            ctx.moveTo(position.x, position.y - 12);
+            ctx.lineTo(position.x - 8, position.y + 8);
+            ctx.lineTo(position.x + 8, position.y + 8);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.shadowBlur = 0;
+            
+            if (isActive) {
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '10px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('PLATFORM', position.x, position.y - 20);
+            }
+        }
+        
+        function drawPlatformPath() {
+            if (platformPositions.length < 2) return;
+            
+            ctx.strokeStyle = '#00ff41';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            
+            ctx.beginPath();
+            ctx.moveTo(platformPositions[0].x, platformPositions[0].y);
+            
+            for (let i = 1; i < platformPositions.length; i++) {
+                ctx.lineTo(platformPositions[i].x, platformPositions[i].y);
+            }
+            
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        
+        function drawBearingLine(from, bearing, alpha = 1) {
+            ctx.strokeStyle = `rgba(255, 170, 0, ${alpha})`;
+            ctx.lineWidth = 1;
+            
+            // Extend line to edge of canvas
+            const length = 1000;
+            const endX = from.x + length * Math.cos(bearing);
+            const endY = from.y + length * Math.sin(bearing);
+            
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+        }
+        
+        function calculateIntersection(line1, line2) {
+            // Calculate intersection of two bearing lines
+            const x1 = line1.from.x, y1 = line1.from.y;
+            const x2 = x1 + Math.cos(line1.bearing);
+            const y2 = y1 + Math.sin(line1.bearing);
+            
+            const x3 = line2.from.x, y3 = line2.from.y;
+            const x4 = x3 + Math.cos(line2.bearing);
+            const y4 = y3 + Math.sin(line2.bearing);
+            
+            const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+            if (Math.abs(denom) < 0.0001) return null; // Parallel lines
+            
+            const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+            
+            return {
+                x: x1 + t * (x2 - x1),
+                y: y1 + t * (y2 - y1)
+            };
+        }
+        
+        function updateEstimatedPosition() {
+            if (bearingLines.length < 2) return;
+            
+            // Use the two most recent bearing lines
+            const line1 = bearingLines[bearingLines.length - 2];
+            const line2 = bearingLines[bearingLines.length - 1];
+            
+            const intersection = calculateIntersection(line1, line2);
+            if (intersection && intersection.x >= 0 && intersection.x <= canvas.width && 
+                intersection.y >= 0 && intersection.y <= canvas.height) {
+                estimatedPositions.push(intersection);
+            }
+        }
+        
+        function drawEstimatedPositions() {
+            estimatedPositions.forEach((pos, index) => {
+                const alpha = Math.max(0.3, (index + 1) / estimatedPositions.length);
+                ctx.fillStyle = `rgba(255, 0, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, 4, 0, 2 * Math.PI);
+                ctx.fill();
+            });
+            
+            // Draw current best estimate
+            if (estimatedPositions.length > 0) {
+                const latest = estimatedPositions[estimatedPositions.length - 1];
+                ctx.strokeStyle = '#ff00ff';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.arc(latest.x, latest.y, 12, 0, 2 * Math.PI);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                
+                // Calculate accuracy
+                const distance = Math.sqrt(
+                    Math.pow(latest.x - target.x, 2) + Math.pow(latest.y - target.y, 2)
+                );
+                
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '10px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('ESTIMATE', latest.x, latest.y - 20);
+                ctx.fillText(`±${Math.round(distance)}px`, latest.x, latest.y + 25);
+            }
+        }
+        
+        function animate() {
+            if (!isRunning) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawGrid();
+            drawTarget();
+            drawPlatformPath();
+            
+            // Get current platform position
+            const currentPos = getPlatformPosition(time * platformSpeed);
+            platformPositions.push({ ...currentPos });
+            
+            // Limit platform position history
+            if (platformPositions.length > 200) {
+                platformPositions.shift();
+            }
+            
+            // Draw previous platform positions
+            platformPositions.slice(0, -1).forEach(pos => {
+                drawPlatform(pos, false);
+            });
+            
+            // Draw current platform
+            drawPlatform(currentPos, true);
+            
+            // Take measurements at intervals
+            if (time % measurementInterval === 0 && time > 0) {
+                const bearing = calculateBearing(currentPos, target);
+                bearingLines.push({
+                    from: { ...currentPos },
+                    bearing: bearing,
+                    time: time
+                });
+                
+                updateEstimatedPosition();
+            }
+            
+            // Draw bearing lines with fade
+            bearingLines.forEach((line, index) => {
+                const age = time - line.time;
+                const alpha = Math.max(0.2, 1 - age / 300);
+                drawBearingLine(line.from, line.bearing, alpha);
+            });
+            
+            drawEstimatedPositions();
+            
+            // Update status
+            const measurements = bearingLines.length;
+            const estimates = estimatedPositions.length;
+            let accuracy = 'Unknown';
+            
+            if (estimates > 0) {
+                const latest = estimatedPositions[estimates - 1];
+                const distance = Math.sqrt(
+                    Math.pow(latest.x - target.x, 2) + Math.pow(latest.y - target.y, 2)
+                );
+                accuracy = `±${Math.round(distance)} pixels`;
+            }
+            
+            status.innerHTML = `Measurements: ${measurements} | Estimates: ${estimates} | Accuracy: ${accuracy}`;
+            
+            time++;
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        function startAnimation() {
+            if (!isRunning) {
+                isRunning = true;
+                animate();
+            }
+        }
+        
+        function stopAnimation() {
+            isRunning = false;
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+        }
+        
+        function resetAnimation() {
+            stopAnimation();
+            time = 0;
+            bearingLines = [];
+            platformPositions = [];
+            estimatedPositions = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            drawTarget();
+            status.innerHTML = 'Click Start to begin geolocation simulation';
+        }
+        
+        // Initialize
+        resetAnimation();
+    </script>
+</body>
+</html>

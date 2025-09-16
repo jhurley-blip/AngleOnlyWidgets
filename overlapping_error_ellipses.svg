@@ -1,0 +1,78 @@
+<svg width="600" height="500" viewBox="0 0 600 500" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Define patterns for better visualization -->
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f0f0f0" stroke-width="1"/>
+    </pattern>
+  </defs>
+  
+  <!-- Background grid -->
+  <rect width="600" height="500" fill="url(#grid)"/>
+  
+  <!-- Title -->
+  <text x="300" y="30" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="bold" fill="White">
+    Overlapping Elliptical Error Regions
+  </text>
+  
+  <!-- First ellipse - rotated ~30 degrees -->
+  <ellipse cx="250" cy="200" rx="120" ry="40" 
+           fill="rgba(255, 0, 0, 0.3)" 
+           stroke="red" 
+           stroke-width="2"
+           transform="rotate(50 250 200)"/>
+  
+  <!-- Second ellipse - rotated ~-45 degrees -->
+  <ellipse cx="350" cy="250" rx="140" ry="35" 
+           fill="rgba(0, 0, 255, 0.3)" 
+           stroke="blue" 
+           stroke-width="2"
+           transform="rotate(-45 350 250)"/>
+  
+  <!-- Third ellipse - rotated ~70 degrees -->
+  <ellipse cx="300" cy="280" rx="130" ry="45" 
+           fill="rgba(0, 150, 0, 0.3)" 
+           stroke="green" 
+           stroke-width="2"
+           transform="rotate(90 300 280)"/>
+  
+  <!-- Highlight the intersection region with a small circle -->
+  <ellipse cx="310" cy="270" rx="20" ry="30" 
+          fill="rgba(255, 255, 0, 0.8)" 
+          stroke="orange" 
+          stroke-width="3"/>
+  
+  <!-- Labels -->
+  <text x="180" y="160" font-family="Arial, sans-serif" font-size="16" fill="red" font-weight="bold">
+    Error Region 1
+  </text>
+  
+  <text x="400" y="250" font-family="Arial, sans-serif" font-size="16" fill="blue" font-weight="bold">
+    Error Region 2
+  </text>
+  
+  <text x="240" y="370" font-family="Arial, sans-serif" font-size="16" fill="green" font-weight="bold">
+    Error Region 3
+  </text>
+  
+  <!-- Arrow pointing to intersection -->
+  <path d="M 360 180 L 320 260" stroke="orange" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="365" y="175" font-family="Arial, sans-serif" font-size="12" fill="orange" font-weight="bold">
+    Combined Error Region
+  </text>
+  
+  <!-- Arrow marker definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" 
+     refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="orange"/>
+    </marker>
+  </defs>
+  
+  <!-- Explanation text -->
+  <text x="10" y="430" font-family="Arial, sans-serif" font-size="18" fill="White">
+    Each ellipse represents an individual measurement's uncertainty region.
+  </text>
+  <text x="10" y="455" font-family="Arial, sans-serif" font-size="18" fill="White">
+    The intersection (yellow) shows the combined precision.
+  </text>
+</svg>
